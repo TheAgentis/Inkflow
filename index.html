@@ -1850,7 +1850,7 @@ async function doSearch(q){
   drop.innerHTML=res.map(m=>{
     const[kind]=kindOf(m.lang);
     return`<div class="di" onclick="pickSearch('${esc(m.id)}')">
-      ${m.cover?`<img class="dth" src="${esc(m.cover)}" loading="lazy" onerror="imgFail(this)">`:'<div class="dth"></div>'}
+      ${m.cover?`<img class="dth" src="${esc(disp(m.cover))}" data-src="${esc(m.cover)}" alt="${esc(m.title)} cover" referrerpolicy="no-referrer" decoding="async" loading="eager" onload="imgOk(this)" onerror="imgFail(this)">`:'<div class="dth"></div>'}
       <div class="din"><p>${esc(m.title)}</p><small>${kind}${m.status?' · '+esc(m.status):''}</small></div>
     </div>`;}).join('');
 }

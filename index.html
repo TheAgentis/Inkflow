@@ -1021,7 +1021,11 @@ async function handleRoute(){
   if(TABS.includes(kind))return renderTab(kind);
   if(kind==='title'&&parts[1])return renderDetail(parts.slice(1).join('/'));
   if(kind==='read'&&parts[2]){
-    const mangaId=parts[1],chId=parts.slice(2).join('/');
+    let mangaId=decodeURIComponent(parts[1]),chId=decodeURIComponent(parts.slice(2).join('/'));
+    if(parts[1]==='kt:manga'&&parts.length>=6){
+      mangaId='kt:manga/'+decodeURIComponent(parts[2]);
+      chId=decodeURIComponent(parts.slice(3).join('/'));
+    }
     return renderReaderRoute(mangaId,chId);
   }
   renderTab('home');
@@ -2028,7 +2032,7 @@ function toggleSpread(){RS.spread=!RS.spread;saveRS();applyRS();if(RS.mode==='pa
 function openCh(i){
   const ch=curChapters[i];
   if(!ch||!curManga)return;
-  go('#/read/'+curManga.id+'/'+ch.rawId);
+  go('#/read/'+encodeURIComponent(curManga.id)+'/'+encodeURIComponent(ch.rawId));
 }
 function chooseRelease(index,variantIndex){
   const chapter=curChapters[index],variant=chapter?.variants?.[Number(variantIndex)];
@@ -2173,7 +2177,7 @@ function navCh(d){
   window.scrollTo(0,0);openCh(n);
 }
 function openUpdate(src,rawM,rawC){
-  go('#/read/'+src+':'+decodeURIComponent(rawM)+'/'+decodeURIComponent(rawC));
+  go('#/read/'+encodeURIComponent(src+':'+decodeURIComponent(rawM))+'/'+encodeURIComponent(decodeURIComponent(rawC)));
 }
 
 /* ══════════════════════════════════════════════════

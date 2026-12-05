@@ -1353,7 +1353,7 @@ function pillCards(doc){
     return [{id:'pl:'+raw,rawId:raw,src:'pl',title,cover:img?.getAttribute('data-src')||img?.getAttribute('src')||'',lang:'ja',status:''}];
   });
 }
-registerProvider({id:'pl',label:'MangaPill',enabled:!!PROXY_BASE,
+registerProvider({id:'pl',label:'MangaPill',enabled:false,available:false,
   capabilities:{list:true,search:true,browse:true,updates:true},
   async list(){return pillCards(await pillDocument('/'));},
   async search(q){return pillCards(await pillDocument('/search?q='+encodeURIComponent(q)));},

@@ -1014,12 +1014,12 @@ function go(hash){
   else location.hash=hash;
 }
 async function handleRoute(){
-  const raw=decodeURIComponent(location.hash.replace(/^#\/?/,''));
+  const raw=location.hash.replace(/^#\/?/,'');
   if(!raw)return renderTab('home');
   const parts=raw.split('/');
   const kind=parts[0];
   if(TABS.includes(kind))return renderTab(kind);
-  if(kind==='title'&&parts[1])return renderDetail(parts.slice(1).join('/'));
+  if(kind==='title'&&parts[1])return renderDetail(decodeURIComponent(parts.slice(1).join('/')));
   if(kind==='read'&&parts[2]){
     let mangaId=decodeURIComponent(parts[1]),chId=decodeURIComponent(parts.slice(2).join('/'));
     if(parts[1]==='kt:manga'&&parts.length>=6){

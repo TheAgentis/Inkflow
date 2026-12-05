@@ -991,7 +991,9 @@ const TTL={detail:30*60e3,chapters:2*60e3,list:2*60e3,tags:24*60*60e3};
 async function cached(key,ttl,fn){
   const hit=CACHE.get(key);
   if(hit&&Date.now()-hit.t<ttl)return hit.v;
-  const v=await fn();
+  let v;
+  try{v=await fn();}catch(error){if(hit)return hit.v;throw error;}
+  if(hit&&(v==null||(Array.isArray(v)&&!v.length)))return hit.v;
   CACHE.set(key,{t:Date.now(),v});
   if(CACHE.size>180){const k=CACHE.keys().next().value;CACHE.delete(k);}
   return v;
@@ -1059,7 +1061,7 @@ function dedup(arr){
   return(arr||[]).filter(i=>{
     if(!hasTitle(i))return false;
     if(!readable(i,known))return false;
-    const k=norm(i.title);
+    const k=i.id||norm(i.title);
     if(!k||seen.has(k))return false;
     seen.add(k);return true;
   });
@@ -1282,7 +1284,7 @@ registerProvider({
       return [...seen.values()]
         .sort((a,b)=>parseFloat(a.attributes.chapter||0)-parseFloat(b.attributes.chapter||0))
         .map(c=>({id:'md:'+c.id,rawId:c.id,src:'md',num:c.attributes.chapter,
-          title:c.attributes.title||'',date:c.attributes.publishAt,pages:c.attributes.pages,
+          title:c.attributes.title||'',date:c.attributes.publishAt,pages:c.attributes.pages,volume:c.attributes.volume||'',language:c.attributes.translatedLanguage||'en',
           variants:c.variants.map(v=>({rawId:v.id,src:'md',group:(v.relationships||[]).filter(r=>r.type==='scanlation_group').map(r=>r.id).join(',')}))}));
     });
   },
@@ -1465,6 +1467,7 @@ async function loadHome(){
   refreshTimer=setInterval(()=>{
     if(visible('hp'))loadHomeUpdates();
     if(visible('up'))loadUpdates();
+    if(visible('dp'))refreshLinkedChapters();
   },2*60*1000);
   clearInterval(libTimer);
   libTimer=setInterval(()=>checkLibraryUpdates(),2*60*1000);
@@ -1824,6 +1827,52 @@ async function randomTitle(){
 /* ══════════════════════════════════════════════════
    DETAIL
 ══════════════════════════════════════════════════ */
+function sourceLinks(){try{return JSON.parse(localStorage.getItem('inkflow_links')||'{}');}catch{return {};}}
+function chapterKey(c){
+  const n=String(c.num??'').trim();
+  if(!/^\d+(\.\d+)?$/.test(n))return c.src+':'+c.rawId;
+  return JSON.stringify([c.volume||'',String(Number(n)),c.language||'en']);
+}
+function mergeChapters(lists){
+  const merged=new Map();
+  for(const c of lists.flat()){
+    const key=chapterKey(c),variants=c.variants?.length?c.variants:[{rawId:c.rawId,src:c.src}];
+    if(!merged.has(key))merged.set(key,{...c,variants:[]});
+    const row=merged.get(key);
+    for(const v of variants)if(!row.variants.some(x=>x.src===v.src&&x.rawId===v.rawId))row.variants.push(v);
+  }
+  return [...merged.values()].sort((a,b)=>Number(a.num||0)-Number(b.num||0));
+}
+async function linkedChapters(id){
+  const ids=[...new Set([id,...(sourceLinks()[id]||[])])];
+  const results=await Promise.allSettled(ids.map(async key=>{
+    const p=providerFor(key);if(!p)return [];
+    return cached('linked:'+key,TTL.chapters,()=>p.chapters(rawOf(key)));
+  }));
+  return mergeChapters(results.flatMap(r=>r.status==='fulfilled'?[r.value]:[]));
+}
+async function linkSource(){
+  if(!curManga)return;
+  const id=curManga.id,value=prompt('Source title ID (md:... or kt:manga/...)');
+  if(!value||value===id)return;
+  const p=providerFor(value);if(!p)return toast('Unknown source','err');
+  const d=await p.detail(rawOf(value)).catch(()=>null);
+  if(!d)return toast('Could not load that title','err');
+  if(!confirm('Link '+d.title+' to '+curManga.title+'?'))return;
+  const links=sourceLinks(),group=[...new Set([id,value,...(links[id]||[]),...(links[value]||[])])];
+  group.forEach(key=>links[key]=group.filter(x=>x!==key));
+  localStorage.setItem('inkflow_links',JSON.stringify(links));
+  await refreshLinkedChapters();
+}
+async function refreshLinkedChapters(){
+  if(!curManga)return;
+  const id=curManga.id;
+  const fresh=await linkedChapters(id);
+  if(curManga?.id!==id)return;
+  if(!fresh.length&&curChapters.length)return toast('Sources unavailable; keeping chapter list','err');
+  curChapters=fresh;renderChapters();renderSpine();renderDetailButtons();
+  document.getElementById('cht').textContent=fresh.length+' chapters · Checked '+new Date().toLocaleTimeString();
+}
 async function renderDetail(id){
   hideAll();document.body.classList.remove('reading');
   document.getElementById('dp').style.display='block';
@@ -1858,7 +1907,7 @@ async function renderDetail(id){
     (d.author?`<span class="badge b-mut">${esc(d.author)}</span>`:'')+
     (d.tags||[]).map(t=>`<span class="badge b-mut">${esc(t)}</span>`).join('');
 
-  curChapters=await prov.chapters(rawOf(id)).catch(()=>[]);
+  curChapters=await linkedChapters(id);
   /* the only place we learn the truth — feed it back to the grids */
   if(curChapters.length)unmarkEmpty(id);else markEmpty(id);
   document.getElementById('cht').textContent=`${curChapters.length} chapter${curChapters.length===1?'':'s'}`;
@@ -1904,6 +1953,7 @@ function renderDetailButtons(){
   }
   h+=`<button class="btn ${isSaved(curManga.id)?'on':''}" onclick="toggleSave('${esc(curManga.id)}')">${isSaved(curManga.id)?'Saved':'Save'}</button>`;
   if(!curChapters.length)h=`<p style="font-size:13px;color:var(--paper-3)">No English chapters are available for this title.</p>`+h;
+  h+=`<button class="btn" onclick="linkSource()">Link source</button><button class="btn" onclick="refreshLinkedChapters()">Refresh chapters</button>`;
   document.getElementById('dbs').innerHTML=h;
 }
 function renderSpine(){
@@ -1983,7 +2033,7 @@ function openCh(i){
 function chooseRelease(index,variantIndex){
   const chapter=curChapters[index],variant=chapter?.variants?.[Number(variantIndex)];
   if(!variant||!curManga)return;
-  chapter.rawId=variant.rawId;
+  chapter.rawId=variant.rawId;chapter.src=variant.src;chapter.id=variant.src+':'+variant.rawId;
   openCh(index);
 }
 async function renderReaderRoute(mangaId,chId){
@@ -1994,7 +2044,7 @@ async function renderReaderRoute(mangaId,chId){
   document.getElementById('rl').style.display='block';
   if(!curManga||curManga.id!==mangaId){
     const d=await prov.detail(rawOf(mangaId)).catch(()=>null);
-    if(d){curManga=d;curChapters=await prov.chapters(rawOf(mangaId)).catch(()=>[]);}
+    if(d){curManga=d;curChapters=await linkedChapters(mangaId);}
   }
   const i=curChapters.findIndex(c=>c.rawId===chId);
   curChIdx=i>=0?i:0;
@@ -2021,7 +2071,8 @@ async function loadPages(ch){
   document.getElementById('sr').style.display='flex';
   document.getElementById('rl').style.display='block';
   const prov=providerFor(ch.id||ch.src+':x');
-  const pg=prov?await prov.pages(ch.rawId).catch(()=>[]):[];
+  let pg=prov?await prov.pages(ch.rawId).catch(()=>[]):[];
+  if(!pg.length&&ch.variants?.length>1)toast('This release is unavailable. Choose another release from the chapter list.','err');
   document.getElementById('rl').style.display='none';
   if(!pg.length){
     document.getElementById('sr').innerHTML=`<div class="empty" style="max-width:440px"><h3>This chapter did not load</h3>

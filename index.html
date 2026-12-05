@@ -26,10 +26,10 @@
   --gutter:#22222e;
   --gutter-2:#30303f;
 
-  --signal:#00ff88;
-  --signal-2:#5cffb4;
-  --signal-dim:rgba(0,255,136,.10);
-  --signal-line:rgba(0,255,136,.34);
+  --signal:#ff69b4;
+  --signal-2:#ff9bce;
+  --signal-dim:rgba(255,105,180,.10);
+  --signal-line:rgba(255,105,180,.34);
 
   --paper:#f0f0f6;
   --paper-2:#9494ab;
@@ -226,7 +226,7 @@ main{max-width:1500px;margin:0 auto;padding:24px 20px 60px}
   display:inline-flex;align-items:center;font-family:var(--f-mono);
   padding:2px 6px;border-radius:3px;font-size:10px;letter-spacing:.04em;font-weight:500;
 }
-.b-ja{background:rgba(0,255,136,.14);color:var(--signal-2);border:1px solid var(--signal-line)}
+.b-ja{background:rgba(255,105,180,.14);color:var(--signal-2);border:1px solid var(--signal-line)}
 .b-ko{background:rgba(92,207,255,.12);color:#7fd4ff;border:1px solid rgba(92,207,255,.3)}
 .b-zh{background:rgba(240,164,41,.13);color:var(--amber);border:1px solid rgba(240,164,41,.3)}
 .b-mut{background:var(--panel-3);color:var(--paper-3);border:1px solid var(--gutter)}
@@ -2251,7 +2251,7 @@ document.addEventListener('keydown',e=>{
      installs to a phone home screen */
   try{
     const icon='data:image/svg+xml;base64,'+btoa(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#07070c"/><text x="50%" y="50%" dy=".34em" text-anchor="middle" font-family="sans-serif" font-size="300" font-weight="800" fill="#00ff88">I</text></svg>`);
+      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#07070c"/><text x="50%" y="50%" dy=".34em" text-anchor="middle" font-family="sans-serif" font-size="300" font-weight="800" fill="#ff69b4">I</text></svg>`);
     const mf={name:'Inkflow',short_name:'Inkflow',start_url:location.pathname+'#/home',
       display:'standalone',background_color:'#07070c',theme_color:'#07070c',
       icons:[{src:icon,sizes:'512x512',type:'image/svg+xml',purpose:'any'}]};

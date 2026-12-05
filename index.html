@@ -1275,7 +1275,8 @@ registerProvider({
         const d=await apiFetch(`${MDEX}/manga/${raw}/feed?limit=96&offset=${off}&translatedLanguage[]=en&order[chapter]=asc&contentRating[]=safe&contentRating[]=suggestive`).catch(()=>null);
         if(!d?.data?.length)break;
         all=all.concat(d.data.filter(c=>!c.attributes.externalUrl));
-        if(d.data.length<96)break;off+=96;if(off>2880)break;
+        if(d.data.length<96||(Number.isFinite(d.total)&&off+d.data.length>=d.total))break;
+        off+=96;if(off>=10000)break;
       }
       const seen=new Map();
       for(const c of all){
@@ -1332,6 +1333,44 @@ registerProvider({id:'kt',label:'MangaKatana',enabled:!!PROXY_BASE,
   async detail(raw){const d=await katanaRequest('detail',{id:raw});return{...katanaCard(d),desc:d.desc,author:d.author,tags:[]};},
   async chapters(raw){const d=await katanaRequest('detail',{id:raw});return(d.chapters||[]).map(c=>({id:'kt:'+c.id,rawId:c.id,src:'kt',num:c.num,title:c.name,date:c.date}));},
   async pages(raw){const d=await katanaRequest('pages',{chid:raw});return d.pages||[];}
+});
+
+async function pillDocument(path){
+  if(!PROXY_BASE)throw new Error('MangaPill requires a proxy');
+  const url=new URL(path,'https://mangapill.com');
+  if(url.origin!=='https://mangapill.com')throw new Error('Invalid MangaPill URL');
+  const r=await fetch(proxyURL(url.href),{signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw new Error('MangaPill HTTP '+r.status);
+  return new DOMParser().parseFromString(await r.text(),'text/html');
+}
+function pillCards(doc){
+  const seen=new Set();
+  return [...doc.querySelectorAll('a[href^="/manga/"]')].flatMap(a=>{
+    const raw=a.getAttribute('href'),title=a.textContent.trim();
+    if(!title||seen.has(raw))return [];seen.add(raw);
+    const parent=a.parentElement?.parentElement;
+    const img=parent?.querySelector('img');
+    return [{id:'pl:'+raw,rawId:raw,src:'pl',title,cover:img?.getAttribute('data-src')||img?.getAttribute('src')||'',lang:'ja',status:''}];
+  });
+}
+registerProvider({id:'pl',label:'MangaPill',enabled:!!PROXY_BASE,
+  capabilities:{list:true,search:true,browse:true,updates:true},
+  async list(){return pillCards(await pillDocument('/'));},
+  async search(q){return pillCards(await pillDocument('/search?q='+encodeURIComponent(q)));},
+  async browse({offset=0}={}){return pillCards(await pillDocument('/search?page='+(Math.floor(offset/96)+1)));},
+  async updates(){
+    const doc=await pillDocument('/');
+    return [...doc.querySelectorAll('a[href^="/chapters/"]')].flatMap(a=>{
+      const name=a.textContent.trim(),num=name.match(/Chapter\s+(\d+(?:\.\d+)?)/i)?.[1];
+      if(!name||!num)return [];
+      const parent=a.parentElement?.parentElement,series=parent?.querySelector('a[href^="/manga/"]');
+      if(!series)return [];
+      return [{src:'pl',mangaId:'pl:'+series.getAttribute('href'),rawMangaId:series.getAttribute('href'),rawChId:a.getAttribute('href'),title:series.textContent.trim(),chNum:num,chTitle:'',time:'',cover:parent.querySelector('img')?.getAttribute('data-src')||''}];
+    });
+  },
+  async detail(raw){const d=await pillDocument(raw);return{id:'pl:'+raw,rawId:raw,src:'pl',title:d.querySelector('h1')?.textContent.trim()||'',cover:d.querySelector('img[data-src]')?.getAttribute('data-src')||'',desc:d.querySelector('meta[name="description"]')?.content||'',lang:'ja',tags:[]};},
+  async chapters(raw){const d=await pillDocument(raw);return [...d.querySelectorAll('#chapters a[href^="/chapters/"]')].map(a=>({id:'pl:'+a.getAttribute('href'),rawId:a.getAttribute('href'),src:'pl',num:a.textContent.match(/Chapter\s+(\d+(?:\.\d+)?)/i)?.[1]||'',title:a.textContent.trim(),date:''})).reverse();},
+  async pages(raw){const d=await pillDocument(raw);return [...d.querySelectorAll('img.js-page[data-src]')].map(i=>i.getAttribute('data-src'));}
 });
 
 /* Stubs — official platforms, none with a public API.

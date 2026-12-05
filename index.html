@@ -987,7 +987,7 @@ function saveRS(){localStorage.setItem('inkflow_reader',JSON.stringify(RS));}
    TTL by volatility.
 ══════════════════════════════════════════════════ */
 const CACHE=new Map();
-const TTL={detail:30*60e3,chapters:5*60e3,list:5*60e3,tags:24*60*60e3};
+const TTL={detail:30*60e3,chapters:2*60e3,list:2*60e3,tags:24*60*60e3};
 async function cached(key,ttl,fn){
   const hit=CACHE.get(key);
   if(hit&&Date.now()-hit.t<ttl)return hit.v;
@@ -1271,12 +1271,19 @@ registerProvider({
         all=all.concat(d.data.filter(c=>!c.attributes.externalUrl));
         if(d.data.length<96)break;off+=96;if(off>2880)break;
       }
-      const seen={};
-      for(const c of all){const n=c.attributes.chapter||'oneshot';if(!seen[n])seen[n]=c;}
-      return Object.values(seen)
+      const seen=new Map();
+      for(const c of all){
+        const a=c.attributes;
+        const key=a.chapter==null?'oneshot:'+c.id:JSON.stringify([a.volume||'',String(Number(a.chapter)),a.translatedLanguage||'en']);
+        const existing=seen.get(key);
+        if(existing)existing.variants.push(c);
+        else seen.set(key,{...c,variants:[c]});
+      }
+      return [...seen.values()]
         .sort((a,b)=>parseFloat(a.attributes.chapter||0)-parseFloat(b.attributes.chapter||0))
         .map(c=>({id:'md:'+c.id,rawId:c.id,src:'md',num:c.attributes.chapter,
-          title:c.attributes.title||'',date:c.attributes.publishAt,pages:c.attributes.pages}));
+          title:c.attributes.title||'',date:c.attributes.publishAt,pages:c.attributes.pages,
+          variants:c.variants.map(v=>({rawId:v.id,src:'md',group:(v.relationships||[]).filter(r=>r.type==='scanlation_group').map(r=>r.id).join(',')}))}));
     });
   },
 
@@ -1299,6 +1306,26 @@ registerProvider({
     const pg=dataSaver||data,folder=dataSaver?'data-saver':'data';
     return pg.map(p=>imgSrc(`${baseUrl}/${folder}/${hash}/${p}`));
   }
+});
+
+async function katanaRequest(action,params={}){
+  if(!PROXY_BASE)throw new Error('MangaKatana requires a deployed proxy');
+  const query=new URLSearchParams({source:'katana',action,...params});
+  const response=await fetch(PROXY_BASE.replace(/\/$/,'')+'/api/manga?'+query,{signal:AbortSignal.timeout(20000)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'MangaKatana unavailable');
+  return data;
+}
+function katanaCard(m){return{id:'kt:'+m.id,rawId:m.id,src:'kt',title:m.title,cover:m.image||'',lang:'ja',status:m.status||''};}
+registerProvider({id:'kt',label:'MangaKatana',enabled:!!PROXY_BASE,
+  capabilities:{list:true,search:true,browse:true,updates:true},
+  async list({mode}={}){const d=await katanaRequest('list',{type:mode==='new'?'newest':'latest'});return(d.items||[]).map(katanaCard);},
+  async search(q){const d=await katanaRequest('search',{q});return(d.items||[]).map(katanaCard);},
+  async browse({offset=0}={}){const d=await katanaRequest('list',{page:String(Math.floor(offset/20)+1)});return(d.items||[]).map(katanaCard);},
+  async updates(){const d=await katanaRequest('updates');return(d.items||[]).flatMap(m=>(m.chapters||[]).map(c=>({src:'kt',mangaId:'kt:'+m.id,rawMangaId:m.id,rawChId:c.id,title:m.title,cover:m.image||'',chNum:c.num,chTitle:c.name,time:c.date||m.updatedAt})));},
+  async detail(raw){const d=await katanaRequest('detail',{id:raw});return{...katanaCard(d),desc:d.desc,author:d.author,tags:[]};},
+  async chapters(raw){const d=await katanaRequest('detail',{id:raw});return(d.chapters||[]).map(c=>({id:'kt:'+c.id,rawId:c.id,src:'kt',num:c.num,title:c.name,date:c.date}));},
+  async pages(raw){const d=await katanaRequest('pages',{chid:raw});return d.pages||[];}
 });
 
 /* Stubs — official platforms, none with a public API.
@@ -1903,6 +1930,7 @@ function renderChapters(){
     return`<div class="cr${read?' read':''}" onclick="openCh(${i})">
       <span class="cn">${c.num?'Ch. '+esc(c.num):'Oneshot'}</span>
       <span class="ctit">${esc(c.title)||''}</span>
+      ${c.variants?.length>1?`<select aria-label="Chapter release" onclick="event.stopPropagation()" onchange="event.stopPropagation();chooseRelease(${i},this.value)">${c.variants.map((v,n)=>`<option value="${n}">Release ${n+1}${v.group?' · '+esc(v.group.slice(0,8)):''}</option>`).join('')}</select>`:''}
       <span class="cdot"></span>
       <span class="cd">${rt(c.date)}</span>
     </div>`;}).join('');
@@ -1951,6 +1979,12 @@ function openCh(i){
   const ch=curChapters[i];
   if(!ch||!curManga)return;
   go('#/read/'+curManga.id+'/'+ch.rawId);
+}
+function chooseRelease(index,variantIndex){
+  const chapter=curChapters[index],variant=chapter?.variants?.[Number(variantIndex)];
+  if(!variant||!curManga)return;
+  chapter.rawId=variant.rawId;
+  openCh(index);
 }
 async function renderReaderRoute(mangaId,chId){
   const prov=providerFor(mangaId);

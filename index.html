@@ -8,8 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Inkflow">
-<title>Inkflow</title>
+<meta name="apple-mobile-web-app-title" content="ailis’s">
+<title>ailis’s</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Inter+Tight:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -552,7 +552,7 @@ body.reading .botnav{display:none!important}
 </div>
 
 <nav class="bar">
-  <a class="logo" href="#/home">Ink<em>flow</em></a>
+  <a class="logo" href="#/home">ailis<em>’s</em></a>
   <div class="sw">
     <span class="sico">⌕</span>
     <input id="si" type="text" placeholder="Search titles" autocomplete="off" spellcheck="false">
@@ -763,7 +763,7 @@ body.reading .botnav{display:none!important}
 <!-- ══ MODALS ══ -->
 <div class="modal" id="m-proxy"><div class="modal-box">
   <h2>Optional: add a proxy</h2>
-  <p>Inkflow talks to the API directly and only needs this when that fails. Two cases: the page is open from a <code class="mono">file://</code> path or a network blocks the API, and — more commonly — covers come back as a "you can read this at" placeholder, which means the image host is rejecting the request based on where it came from. A proxy fetches them server-side and both problems go away.</p>
+  <p>ailis’s talks to the API directly and only needs this when that fails. Two cases: the page is open from a <code class="mono">file://</code> path or a network blocks the API, and — more commonly — covers come back as a "you can read this at" placeholder, which means the image host is rejecting the request based on where it came from. A proxy fetches them server-side and both problems go away.</p>
   <input id="proxy-input" class="txt" type="text" placeholder="https://inkflow-proxy.vercel.app">
   <div style="display:flex;gap:8px">
     <button class="btn p" style="flex:1;justify-content:center" onclick="saveProxy()">Save and reload</button>
@@ -1142,7 +1142,7 @@ async function gather(cap,fn,ms=15000){
   const ps=activeProviders(cap);
   if(!ps.length)return[];
   const rs=await Promise.allSettled(ps.map(p=>withTimeout(Promise.resolve(fn(p)),ms,p.label)));
-  rs.forEach((r,i)=>{if(r.status==='rejected')console.warn('[Inkflow]',ps[i].id,cap,r.reason?.message||r.reason);});
+  rs.forEach((r,i)=>{if(r.status==='rejected')console.warn('[ailis’s]',ps[i].id,cap,r.reason?.message||r.reason);});
   return rs.flatMap(r=>r.status==='fulfilled'?(r.value||[]):[]);
 }
 function renderSrcBar(){
@@ -1604,7 +1604,7 @@ function renderLibrary(){
     const list=saved();
     el.innerHTML=list.length
       ?`<div class="grid${denseGrid?' dense':''}">${list.map(s=>card({id:s.id,title:s.title,cover:s.cover,lang:s.lang,status:''})).join('')}</div>`
-      :emptyBlock('Nothing saved yet','Open any title and press Save to keep it here. Inkflow checks saved titles for new chapters every ten minutes.');
+      :emptyBlock('Nothing saved yet','Open any title and press Save to keep it here. ailis’s checks saved titles for new chapters every ten minutes.');
     sweepImages(el);
     return;
   }
@@ -1667,7 +1667,7 @@ function importLibrary(input){
       LS.set('inkflow_pos',Object.assign({},d.positions||{},LS.get('inkflow_pos',{})));
       renderLibrary();
       toast(`Merged ${(d.saved||[]).length} saved, ${(d.history||[]).length} history entries`);
-    }catch(e){toast('That file is not an Inkflow backup','err');}
+    }catch(e){toast('That file is not an ailis’s backup','err');}
     input.value='';
   };
   r.readAsText(file);
@@ -1897,7 +1897,7 @@ async function renderDetail(id){
   }
   curManga=d;
   const shown=d.title||'Untitled';
-  document.title=shown+' · Inkflow';
+  document.title=shown+' · ailis’s';
   document.getElementById('dtt').textContent=shown;
   const cov=document.getElementById('dcv');
   if(d.cover){cov.dataset.tried='';cov.dataset.src=d.cover;
@@ -2053,7 +2053,7 @@ async function renderReaderRoute(mangaId,chId){
   const i=curChapters.findIndex(c=>c.rawId===chId);
   curChIdx=i>=0?i:0;
   const ch=curChapters[curChIdx]||{id:mangaId,src:mangaId.split(':')[0],rawId:chId,num:''};
-  document.title=(curManga?.title||'Inkflow')+(ch.num?' · Ch. '+ch.num:'');
+  document.title=(curManga?.title||'ailis’s')+(ch.num?' · Ch. '+ch.num:'');
   document.getElementById('rttl').textContent=curManga?.title||'';
   document.getElementById('rci').textContent=ch.num?'Ch. '+ch.num:'Oneshot';
   navButtons();
@@ -2214,7 +2214,7 @@ function renderTab(tab){
   }
   else if(tab==='updates'){document.getElementById('up').style.display='block';loadUpdates();}
   else if(tab==='library'){document.getElementById('lp').style.display='block';renderLibrary();}
-  syncNav(tab);document.title='Inkflow';
+  syncNav(tab);document.title='ailis’s';
   window.scrollTo(0,0);
 }
 
@@ -2251,8 +2251,8 @@ document.addEventListener('keydown',e=>{
      installs to a phone home screen */
   try{
     const icon='data:image/svg+xml;base64,'+btoa(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#07070c"/><text x="50%" y="50%" dy=".34em" text-anchor="middle" font-family="sans-serif" font-size="300" font-weight="800" fill="#ff69b4">I</text></svg>`);
-    const mf={name:'Inkflow',short_name:'Inkflow',start_url:location.pathname+'#/home',
+      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#07070c"/><text x="50%" y="50%" dy=".34em" text-anchor="middle" font-family="sans-serif" font-size="300" font-weight="800" fill="#ff69b4">a</text></svg>`);
+    const mf={name:'ailis’s',short_name:'ailis’s',start_url:location.pathname+'#/home',
       display:'standalone',background_color:'#07070c',theme_color:'#07070c',
       icons:[{src:icon,sizes:'512x512',type:'image/svg+xml',purpose:'any'}]};
     const link=document.createElement('link');

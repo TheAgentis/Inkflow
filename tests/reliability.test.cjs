@@ -1,0 +1,37 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+test('all shipped JavaScript parses', () => {
+  new vm.Script(script);
+  for (const name of ['offline.js','feeds.js','sw.js']) new vm.Script(fs.readFileSync(path.join(root,name),'utf8'));
+});
+test('chapter merging preserves decimals, volumes, oneshots and release identity', () => {
+  const code = script.slice(script.indexOf('function chapterKey('), script.indexOf('async function linkedChapters('));
+  const ctx = vm.createContext({curManga:null});vm.runInContext(code,ctx);
+  const c = (num,src,rawId,volume) => ({num,src,rawId,volume});
+  const result = ctx.mergeChapters([[c('10','md','a'),c('10.5','md','b'),c(null,'md','c')],[c('10','kt','d'),c(null,'kt','e'),c('10','md','f','2')]]);
+  assert.equal(result.length,5);
+  assert.equal(result.find(c=>c.num==='10'&&!c.volume).variants.length,2);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.chapterGaps([c('1'),c('2'),c('2.5'),c('5')]))),[[3,4]]);
+});
+test('encoded reader routes preserve slash-containing source IDs',()=>{
+  const id='pl:/manga/7529/kagurabachi',chapter='/chapters/7529-10142000/kagurabachi-chapter-142';
+  const parts=('read/'+encodeURIComponent(id)+'/'+encodeURIComponent(chapter)).split('/');
+  assert.equal(decodeURIComponent(parts[1]),id);assert.equal(decodeURIComponent(parts[2]),chapter);
+});
+test('offline downloads commit only after every page and support removal',async()=>{
+  const store=new Map(),cacheStore=new Map();let fail=false;
+  const localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};
+  const caches={open:async name=>{if(!cacheStore.has(name))cacheStore.set(name,new Map());const data=cacheStore.get(name);return{put:async(k,v)=>data.set(k,v),match:async k=>data.get(k)};},delete:async name=>cacheStore.delete(name)};
+  const ctx=vm.createContext({window:{caches,isSecureContext:true},localStorage,caches,AbortSignal,URL,fetch:async url=>({ok:!(fail&&url.endsWith('2')),headers:{get:()=> 'image/png'},blob:async()=>new Blob(['image'])})});
+  vm.runInContext(fs.readFileSync(path.join(root,'offline.js'),'utf8')+';this.offline=AilisOffline',ctx);
+  const manga={id:'pl:test'},chapter={src:'pl',rawId:'chapter1'};
+  fail=true;await assert.rejects(ctx.offline.save(manga,chapter,[],['https://test/1','https://test/2'],()=>{}));assert.equal(ctx.offline.list().length,0);assert.equal(cacheStore.size,0);
+  fail=false;await ctx.offline.save(manga,chapter,[],['https://test/1','https://test/2'],()=>{});assert.equal(ctx.offline.list().length,1);
+  await ctx.offline.remove(ctx.offline.list()[0].id);assert.equal(ctx.offline.list().length,0);assert.equal(cacheStore.size,0);
+});

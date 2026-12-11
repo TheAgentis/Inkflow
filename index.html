@@ -921,6 +921,10 @@ function imgFail(el){
     return;
   }
   el.dataset.dead='1';
+  if((el.classList.contains('spage')||el.classList.contains('pimg'))&&!el.nextElementSibling?.classList.contains('image-retry')){
+    const retry=document.createElement('button');retry.className='btn image-retry';retry.textContent='Retry '+(el.alt||'page');
+    retry.onclick=()=>{retry.remove();el.dataset.tried='';el.dataset.dead='';el.src=disp(orig);};el.after(retry);
+  }
 }
 function imgOk(el){el.classList.add('vis');}
 
@@ -1161,7 +1165,7 @@ function renderSrcBar(){
   const live=[...PROVIDERS.values()].filter(p=>p.available);
   if(live.length<2){el.innerHTML='';return;}
   el.innerHTML=`<div class="chiprow"><span class="spine-label" style="align-self:center;margin-right:6px">All sources combined</span>`+
-    [...PROVIDERS.values()].map(p=>p.available
+    [...PROVIDERS.values()].filter(p=>p.available).map(p=>p.available
       ?`<button class="chip ${p.enabled?'on':''}" title="${esc(p.health?(p.health.ok?(p.health.empty?'No results returned; availability not verified':'Results received'):'Last request failed: '+p.health.error)+' · '+new Date(p.health.checked).toLocaleTimeString():'Not checked yet')}" onclick="toggleSrc('${esc(p.id)}')">${esc(p.label)}${p.health?(p.health.ok?(p.health.empty?' · No results':' · Responding'):' · Unavailable'):''}</button>`
       :`<button class="chip" disabled style="opacity:.3">${esc(p.label)}</button>`).join('')+`</div>`;
 }
@@ -1929,7 +1933,7 @@ function mergeChapters(lists){
   }
   const preferred=curManga?LS.get('ailis_release_preferences',{})[curManga.id]:null;
   return [...merged.values()].map(c=>{
-    const v=c.variants.find(v=>v.src===preferred);
+    const v=c.variants.find(v=>v.src===(typeof preferred==='string'?preferred:preferred?.src)&&(!preferred?.group||v.group===preferred.group));
     return v?{...c,...v,id:v.src+':'+v.rawId}:c;
   }).sort((a,b)=>Number(a.num||0)-Number(b.num||0));
 }
@@ -2139,7 +2143,7 @@ function chooseRelease(index,variantIndex){
   const chapter=curChapters[index],variant=chapter?.variants?.[Number(variantIndex)];
   if(!variant||!curManga)return;
   chapter.rawId=variant.rawId;chapter.src=variant.src;chapter.id=variant.src+':'+variant.rawId;
-  const preferences=LS.get('ailis_release_preferences',{});preferences[curManga.id]=variant.src;LS.set('ailis_release_preferences',preferences);
+  const preferences=LS.get('ailis_release_preferences',{});preferences[curManga.id]={src:variant.src,group:variant.group||''};LS.set('ailis_release_preferences',preferences);
   openCh(index);
 }
 async function renderReaderRoute(mangaId,chId){
@@ -2152,6 +2156,7 @@ async function renderReaderRoute(mangaId,chId){
   document.getElementById('rl').style.display='block';
   if(!curManga||curManga.id!==mangaId){
     const d=await prov.detail(rawOf(mangaId)).catch(()=>null);
+    if(!d&&downloaded)return openDownloaded(downloaded.id);
     if(d){curManga=d;curChapters=await linkedChapters(mangaId);}
   }
   const i=curChapters.findIndex(c=>c.rawId===chId||c.variants?.some(v=>v.rawId===chId));
@@ -2159,7 +2164,7 @@ async function renderReaderRoute(mangaId,chId){
   let ch=curChapters[i];
   const version=ch?.variants?.find(v=>v.rawId===chId);
   if(version)ch={...ch,...version,id:version.src+':'+version.rawId};
-  if(!ch){toast('Chapter was not found in the current list','err');document.getElementById('rl').style.display='none';return;}
+  if(!ch){if(downloaded)return openDownloaded(downloaded.id);toast('Chapter was not found in the current list','err');document.getElementById('rl').style.display='none';return;}
   document.title=(curManga?.title||'ailis’s')+(ch.num?' · Ch. '+ch.num:'');
   document.getElementById('rttl').textContent=curManga?.title||'';
   document.getElementById('rci').textContent=ch.num?'Ch. '+ch.num:'Oneshot';
@@ -2406,7 +2411,7 @@ document.addEventListener('keydown',e=>{
    INIT
 ══════════════════════════════════════════════════ */
 (function init(){
-  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(error=>console.warn('Offline startup unavailable:',error.message));
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname)))navigator.serviceWorker.register('sw.js').catch(error=>console.warn('Offline startup unavailable:',error.message));
   const version=document.createElement('small');version.textContent='v'+APP_VERSION;version.style.cssText='font-size:10px;color:var(--paper-2);margin-left:8px';document.querySelector('.logo').after(version);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(visible('hp'))loadHomeUpdates();if(visible('up'))loadUpdates();if(visible('dp'))refreshLinkedChapters();checkLibraryUpdates();}});
   /* inline manifest + icon so the app stays a single file but still

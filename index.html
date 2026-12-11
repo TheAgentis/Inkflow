@@ -844,7 +844,8 @@ body.reading .botnav{display:none!important}
    Images never needed either route: <img> loads are not
    subject to CORS, so covers and pages always go direct.
 ══════════════════════════════════════════════════ */
-let PROXY_BASE=localStorage.getItem('inkflow_proxy')||'';
+const APP_VERSION='2026.12.11';
+let PROXY_BASE=localStorage.getItem('inkflow_proxy')||'https://inkflow-proxy.vercel.app';
 const NET={route:'unknown'};   /* unknown | direct | proxy */
 
 function proxyURL(u){if(!PROXY_BASE)return null;return PROXY_BASE.replace(/\/$/,'')+'/api/proxy?url='+encodeURIComponent(u);}
@@ -1142,7 +1143,8 @@ async function gather(cap,fn,ms=15000){
   const ps=activeProviders(cap);
   if(!ps.length)return[];
   const rs=await Promise.allSettled(ps.map(p=>withTimeout(Promise.resolve(fn(p)),ms,p.label)));
-  rs.forEach((r,i)=>{if(r.status==='rejected')console.warn('[ailis’s]',ps[i].id,cap,r.reason?.message||r.reason);});
+  rs.forEach((r,i)=>{ps[i].health={ok:r.status==='fulfilled',checked:Date.now(),error:r.status==='rejected'?String(r.reason?.message||r.reason):''};});
+  renderSrcBar();
   return rs.flatMap(r=>r.status==='fulfilled'?(r.value||[]):[]);
 }
 function renderSrcBar(){
@@ -1151,7 +1153,7 @@ function renderSrcBar(){
   if(live.length<2){el.innerHTML='';return;}
   el.innerHTML=`<div class="chiprow"><span class="spine-label" style="align-self:center;margin-right:6px">All sources combined</span>`+
     [...PROVIDERS.values()].map(p=>p.available
-      ?`<button class="chip ${p.enabled?'on':''}" onclick="toggleSrc('${esc(p.id)}')">${esc(p.label)}</button>`
+      ?`<button class="chip ${p.enabled?'on':''}" title="${esc(p.health?(p.health.ok?'Last request succeeded':'Last request failed: '+p.health.error)+' · '+new Date(p.health.checked).toLocaleTimeString():'Not checked yet')}" onclick="toggleSrc('${esc(p.id)}')">${esc(p.label)}${p.health?(p.health.ok?' · Online':' · Unavailable'):''}</button>`
       :`<button class="chip" disabled style="opacity:.3">${esc(p.label)}</button>`).join('')+`</div>`;
 }
 function toggleSrc(id){
@@ -1310,7 +1312,8 @@ registerProvider({
     const d=await apiFetch(`${MDEX}/at-home/server/${raw}`).catch(()=>null);
     if(!d?.chapter)return[];
     const{baseUrl,chapter:{hash,dataSaver,data}}=d;
-    const pg=dataSaver||data,folder=dataSaver?'data-saver':'data';
+    const saver=localStorage.getItem('inkflow_quality')!=='original'&&dataSaver?.length;
+    const pg=saver?dataSaver:data,folder=saver?'data-saver':'data';
     return pg.map(p=>imgSrc(`${baseUrl}/${folder}/${hash}/${p}`));
   }
 });
@@ -1896,15 +1899,26 @@ async function linkedChapters(id){
 }
 async function linkSource(){
   if(!curManga)return;
-  const id=curManga.id,value=prompt('Source title ID (md:... or kt:manga/...)');
-  if(!value||value===id)return;
-  const p=providerFor(value);if(!p)return toast('Unknown source','err');
-  const d=await p.detail(rawOf(value)).catch(()=>null);
-  if(!d)return toast('Could not load that title','err');
-  if(!confirm('Link '+d.title+' to '+curManga.title+'?'))return;
+  const id=curManga.id,title=curManga.title;
+  let modal=document.getElementById('m-link');
+  if(!modal){modal=document.createElement('div');modal.id='m-link';modal.className='modal';document.body.appendChild(modal);}
+  modal.classList.add('open');modal.innerHTML='<div class="modal-box"><h2>Link a source</h2><p>Searching for matching titles...</p><button class="btn" onclick="closeModal()">Cancel</button></div>';
+  const matches=await gather('search',p=>p.search(title));
+  if(curManga?.id!==id)return closeModal();
+  const box=modal.firstElementChild;box.innerHTML='<h2>Link a source</h2><button class="btn" onclick="closeModal()">Cancel</button>';
+  for(const match of matches.filter(m=>m.id!==id)){
+    const button=document.createElement('button');button.className='btn';button.style.margin='8px';
+    button.textContent=match.title+' · '+(providerFor(match.id)?.label||match.src);
+    button.onclick=()=>saveSourceLink(id,match.id);box.appendChild(button);
+  }
+  if(box.children.length===2){const p=document.createElement('p');p.textContent='No other source matches found.';box.appendChild(p);}
+}
+async function saveSourceLink(id,value){
+  if(curManga?.id!==id)return closeModal();
   const links=sourceLinks(),group=[...new Set([id,value,...(links[id]||[]),...(links[value]||[])])];
   group.forEach(key=>links[key]=group.filter(x=>x!==key));
   localStorage.setItem('inkflow_links',JSON.stringify(links));
+  closeModal();
   await refreshLinkedChapters();
 }
 async function refreshLinkedChapters(){
@@ -2100,6 +2114,15 @@ async function renderReaderRoute(mangaId,chId){
   await loadPages(ch);
 }
 function navButtons(){
+  if(!document.getElementById('quality-select')){
+    const quality=document.createElement('select');quality.id='quality-select';quality.setAttribute('aria-label','Image quality');
+    quality.innerHTML='<option value="saver">Data saver</option><option value="original">Original</option>';
+    quality.value=localStorage.getItem('inkflow_quality')||'saver';quality.onchange=()=>{localStorage.setItem('inkflow_quality',quality.value);if(window._ch)loadPages(window._ch);};
+    document.getElementById('rci').after(quality);
+  }
+  let chooser=document.getElementById('chapter-select');
+  if(!chooser){chooser=document.createElement('select');chooser.id='chapter-select';chooser.setAttribute('aria-label','Chapter');chooser.style.maxWidth='140px';chooser.onchange=()=>openCh(Number(chooser.value));document.getElementById('rci').after(chooser);}
+  chooser.replaceChildren(...curChapters.map((c,i)=>{const option=document.createElement('option');option.value=i;option.textContent=c.num?'Ch. '+c.num:c.title||'Oneshot';option.selected=i===curChIdx;return option;}));
   const first=curChIdx<=0,last=curChIdx>=curChapters.length-1;
   ['pb','pb2'].forEach(id=>document.getElementById(id).disabled=first);
   ['nb','nb2'].forEach(id=>document.getElementById(id).disabled=last);
@@ -2107,7 +2130,9 @@ function navButtons(){
   document.getElementById('rbb-t').textContent=curManga?.title||'';
   document.getElementById('rbb-c').textContent=ch?.num?'Chapter '+ch.num:'';
 }
+let pageLoadSequence=0;
 async function loadPages(ch){
+  const sequence=++pageLoadSequence;
   window._ch=ch;
   document.getElementById('sr').innerHTML='';
   document.getElementById('pr').style.display='none';
@@ -2115,6 +2140,7 @@ async function loadPages(ch){
   document.getElementById('rl').style.display='block';
   const prov=providerFor(ch.id||ch.src+':x');
   let pg=prov?await prov.pages(ch.rawId).catch(()=>[]):[];
+  if(sequence!==pageLoadSequence)return;
   if(!pg.length&&ch.variants?.length>1)toast('This release is unavailable. Choose another release from the chapter list.','err');
   document.getElementById('rl').style.display='none';
   if(!pg.length){
@@ -2286,6 +2312,8 @@ document.addEventListener('keydown',e=>{
    INIT
 ══════════════════════════════════════════════════ */
 (function init(){
+  const version=document.createElement('small');version.textContent='v'+APP_VERSION;version.style.cssText='font-size:10px;color:var(--paper-2);margin-left:8px';document.querySelector('.logo').after(version);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(visible('hp'))loadHomeUpdates();if(visible('up'))loadUpdates();if(visible('dp'))refreshLinkedChapters();checkLibraryUpdates();}});
   /* inline manifest + icon so the app stays a single file but still
      installs to a phone home screen */
   try{
